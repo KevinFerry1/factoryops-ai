@@ -16,6 +16,33 @@
 5. Enforce read-only access and validated machine IDs.
 **Done when:** An API can return authorized maintenance history for a specific machine.
 
+### December 9, 2026 kickoff
+
+#### First 48 hours
+
+- **December 9** — Start Phase 1 with `Machine` and `MaintenanceEvent`. Seed three synthetic M-204 overheating incidents and one record from another machine. Include dates, observations, and checks already performed. Get the read-only history endpoint returning the right records for M-204 and a clear response for an unknown machine. Start outreach to a few UMD alumni in parallel.
+- **December 10** — Connect one question about M-204 to the history lookup and the existing Ollama API. Extend the Phase 0 schema and citation checks to accept multiple retrieved records. Test a question the records can answer and one with insufficient evidence. Check source IDs in code and read the cited records to verify that they support the demo’s claims. Demo through the API first, then add a simple screen if time allows.
+- The first demo can use an explicit machine selection and a backend lookup. Add model-selected tools, manual retrieval, and a fuller UI after that flow works. Reuse the local model for the first pass and evaluate a hosted API as a follow-up if it helps the demo or learning goals.
+
+#### Talk to people who work in maintenance
+
+- Search UMD’s alumni network and LinkedIn for people who work at manufacturing plants, packaging lines, or automated warehouses. Start with maintenance supervisors, lead technicians, maintenance planners, and reliability engineers. Ask for a 15-minute conversation or an introduction to someone who handles recurring faults. [UMD Terrapins Connect](https://alumni.umd.edu/resources/terrapins-connect)
+- Open with “Can you walk me through the last time the same machine had a fault twice? Where did you look to see what had already been checked, and what was hard to find?” Ask who investigated first, which records they relied on, and what evidence they would need to trust an answer. Capture the steps, sources, and one point of friction. Recreate the workflow with synthetic records.
+- Use Axilon’s public role description as an example of how this project relates to customer discovery, data onboarding, and operator workflows. Ask industry contacts what makes maintenance history difficult for operators to use. [Axilon’s forward-deployed role](https://axilon.com/careers/member-of-technical-staff-forward-deployed/)
+
+**Outreach draft**
+
+> Hi [Name], I’m a UMD alum and software engineer building a prototype around recurring equipment faults. I’d love to understand what happens when a machine has the same problem twice. Would you have 15 minutes to talk about how you find out what was already tried? A general example is plenty.
+
+#### Turn the feedback into a demo
+
+- Build around the question “What did maintenance already check the last three times M-204 overheated?” Show an answer drawn from multiple work orders, open the source records, and show what the app says when the records can’t establish a cause.
+- Ask a maintenance practitioner to try the same task with the original notes and with the prototype. Observe whether they can find and verify the relevant records, then make one change based on what you see.
+- Record a demo under a minute once that workflow works. Lead the X post with the recurring fault and show the records behind the answer. Label the data as synthetic. In a reply, mention that you’re exploring forward-deployed AI roles at startups and share one thing practitioner feedback changed, if available. Adapt the post for LinkedIn if useful. Describe discovery conversations and prototype walkthroughs in those terms.
+- Prepare a short interview walkthrough. Explain the production ownership and integration work at Aegis, then walk through the prototype’s data lookup, model request, citation checks, and handling of missing evidence. Be ready to explain each design decision and what you’d evaluate before a production rollout.
+
+Industrial maintenance gives the project a specific workflow to investigate. Maintenance software already draws on work orders, manuals, and notes for troubleshooting. The portfolio story applies across industries because it shows how to learn a user’s workflow, connect the records they rely on, and make the AI’s answer easy to verify. [MaintainX Assist](https://help.getmaintainx.com/maintainx-assist)
+
 ## Phase 2 — Controlled tool calling
 1. Expose an approved `get_maintenance_history(machine_id)` application function.
 2. Register its schema with the LLM tool interface.

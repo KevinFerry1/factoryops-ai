@@ -77,3 +77,39 @@ API endpoints, model names and framework versions evolve. Always check current o
 3. What does the mocked HTTP test verify, and what can only a live request verify?
 
 **Phase 0 complete.** The live Ollama run and offline suite passed. The learning checkpoint included a retest on mocked HTTP and an independently written equipment-ID test.
+
+## Phase 1 progress
+
+### December 9 implementation
+
+- [x] Add Django and DRF settings, a SQLite migration, and the `Machine` and `MaintenanceEvent` models.
+- [x] Seed two machines. Three M-204 events record overheating and the checks already performed. M-305 has two overheating records after the checkpoint exercise.
+- [x] Serve `GET /api/equipment/{id}/history` with equipment ID validation, stable evidence IDs, and Django's maintenance-event view permission.
+
+### Verification
+
+- [x] Apply migrations and run the original seed command twice against the local SQLite database. The final counts were two machines and four events before the checkpoint exercise.
+- [x] Run all eight backend tests, including machine isolation, ordering, empty history, error status codes, and repeat seeding. Rerun the backend suite with the fifth event and expanded assertions. Run all 11 Phase 0 CLI tests.
+- [x] Send loopback HTTP requests through Django. Verify `401` without credentials, `200` with the three M-204 record IDs, and `404` for M-999 with reader access.
+- [x] Apply the `AnalysisRun` migration and seed five machines and 24 events. Run the seed command twice and verify the final counts.
+- [x] Pass all 16 backend tests and 11 Phase 0 CLI tests after adding the analysis route.
+- [x] Send both demo questions over HTTP to Django with real local Ollama inference. Compare the three cited checks with `ME-003`, `ME-002`, and `ME-001`. Verify that the missing unloaded-current question returns insufficient evidence and that both outcomes persist.
+- [x] Repeat backend verification in the project virtual environment with the exact dependency pins. Django 5.2.20 and Django REST Framework 3.18.3 passed all 16 backend tests. Django detected no pending model changes.
+
+### Learning checkpoint
+
+- [x] Trace the request through the view, machine relationship, and response fields. Verify the order of the event IDs and dates in the returned JSON.
+- [x] Explain how the machine relationship keeps the M-305 records out of M-204 history even though both machines overheated.
+- [x] Explain why permission gates the history lookup and distinguish a malformed ID (`400`) from a valid ID for an unknown machine (`404`).
+- [x] Add `ME-005` to the seed data and verify in the test database that M-305 returns `ME-004` and `ME-005` while M-204 still returns its original three IDs.
+
+### Analysis and dataset implementation
+
+- [x] Connect `POST /api/analysis` to the authorized machine lookup and the local Ollama client. Retrieve three recent records and validate the model's record and field selections.
+- [x] Save completed outcomes as `AnalysisRun` rows. Seed 24 records across five machines, including repeated overheating, vibration, pressure, and label-placement faults.
+
+### Analysis learning checkpoint
+
+- [x] Explain how the retrieval query and citation check keep a real record from another machine out of the answer.
+- [x] Explain what `insufficient_evidence` and `502` communicate and which one is saved as a completed run.
+- [x] Run the checks question for M-204, open its history, and match each returned finding to the recorded check with the same ID.

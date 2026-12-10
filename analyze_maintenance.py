@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from dataclasses import asdict, dataclass
+from typing import TypeVar
 
 import httpx2
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -64,12 +65,33 @@ class OllamaChatResponse(BaseModel):
 
 
 class AnalysisError(Exception):
-    """The response could not be used for this note."""
+    """The response could not be used as maintenance evidence."""
 
 
-def analyze_note(
-    client: httpx2.Client, note: MaintenanceNote, *, model: str = DEFAULT_MODEL, cpu: bool = False
-) -> MaintenanceAnalysis:
+Reply = TypeVar("Reply", bound=BaseModel)
+
+
+def ollama_model_name() -> str:
+    return os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
+
+
+def ollama_client(*, cpu: bool = False) -> httpx2.Client:
+    return httpx2.Client(
+        base_url=OLLAMA_URL,
+        timeout=httpx2.Timeout(180.0 if cpu else 120.0, connect=3.0),
+        trust_env=False,
+    )
+
+
+def request_structured_reply(
+    client: httpx2.Client,
+    *,
+    instructions: str,
+    payload: dict,
+    schema: type[Reply],
+    model: str,
+    cpu: bool = False,
+) -> Reply:
     options = {"temperature": 0, "num_predict": 400}
     if cpu:
         options.update(num_gpu=0, num_ctx=2048)
@@ -79,10 +101,10 @@ def analyze_note(
         json={
             "model": model,
             "messages": [
-                {"role": "system", "content": INSTRUCTIONS},
-                {"role": "user", "content": json.dumps(asdict(note))},
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": json.dumps(payload)},
             ],
-            "format": MaintenanceAnalysis.model_json_schema(),
+            "format": schema.model_json_schema(),
             "stream": False,
             "think": False,
             "options": options,
@@ -95,7 +117,16 @@ def analyze_note(
 
     if not reply.message.content.strip():
         raise AnalysisError("The model returned no structured analysis.")
-    analysis = MaintenanceAnalysis.model_validate_json(reply.message.content)
+    return schema.model_validate_json(reply.message.content)
+
+
+def analyze_note(
+    client: httpx2.Client, note: MaintenanceNote, *, model: str = DEFAULT_MODEL, cpu: bool = False
+) -> MaintenanceAnalysis:
+    analysis = request_structured_reply(
+        client, instructions=INSTRUCTIONS, payload=asdict(note), schema=MaintenanceAnalysis,
+        model=model, cpu=cpu,
+    )
 
     if analysis.equipment_id != note.equipment_id:
         raise AnalysisError("The returned equipment ID does not match the note.")
@@ -112,14 +143,9 @@ def main() -> int:
     parser.add_argument("--cpu", action="store_true", help="Run Ollama without GPU acceleration.")
     args = parser.parse_args()
 
-    model = os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
-    read_timeout = 180.0 if args.cpu else 120.0
+    model = ollama_model_name()
     try:
-        with httpx2.Client(
-            base_url=OLLAMA_URL,
-            timeout=httpx2.Timeout(read_timeout, connect=3.0),
-            trust_env=False,
-        ) as client:
+        with ollama_client(cpu=args.cpu) as client:
             analysis = analyze_note(client, SAMPLE_NOTE, model=model, cpu=args.cpu)
     except AnalysisError as error:
         print(error, file=sys.stderr)

@@ -2,7 +2,77 @@
 
 FactoryOps AI is a portfolio project for exploring how an LLM can analyze industrial maintenance records and cite the source of its observations. It uses synthetic data and is designed for human decision support.
 
-**Current status** is Phase 0. The Python CLI sends a synthetic maintenance note to local Ollama, validates the structured reply, and checks equipment and evidence IDs against the source. See the [learning roadmap](LEARNING_ROADMAP.md#phase-0-progress) for verification and the [build plan](BUILD_PLAN.md) for the Django API and later phases.
+**Current status** is Phase 1. The Django API serves synthetic equipment history and answers questions using evidence selected by local Ollama. See the [learning roadmap](LEARNING_ROADMAP.md#phase-1-progress) for verification and the [build plan](BUILD_PLAN.md) for the next steps.
+
+## Run the Phase 1 history API
+
+From the repository root in PowerShell, use the existing Python environment. Run the [Python setup](#set-up-python-and-run-the-offline-tests) first if you need to create `.venv`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe .\manage.py migrate
+.\.venv\Scripts\python.exe .\manage.py seed_maintenance
+.\.venv\Scripts\python.exe .\manage.py test maintenance
+```
+
+Create a local reader with Django's maintenance-event view permission and set its password when prompted.
+
+```powershell
+$readerSetup = @'
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+
+reader, _ = get_user_model().objects.get_or_create(username="factoryops-reader")
+permission = Permission.objects.get(
+    content_type__app_label="maintenance", codename="view_maintenanceevent"
+)
+reader.user_permissions.add(permission)
+'@
+.\.venv\Scripts\python.exe .\manage.py shell -c $readerSetup
+.\.venv\Scripts\python.exe .\manage.py changepassword factoryops-reader
+.\.venv\Scripts\python.exe .\manage.py runserver 127.0.0.1:8765
+```
+
+In another PowerShell window, run these requests. `curl.exe` prompts for the reader's password. Keep the development server on loopback because HTTP Basic sends credentials on every request. [DRF authentication](https://www.django-rest-framework.org/api-guide/authentication/#basicauthentication)
+
+```powershell
+curl.exe --include --user factoryops-reader http://127.0.0.1:8765/api/equipment/M-204/history
+curl.exe --include --user factoryops-reader http://127.0.0.1:8765/api/equipment/M-999/history
+```
+
+The API checks the reader's permission, validates the equipment ID, and uses the Django ORM to fetch the machine and its linked events from SQLite. The serializer returns the equipment ID, machine name, and events newest first. Each event includes a stable record ID, date, fault, observations, and checks already performed. The history request runs without Ollama. The reader permission grants access to the whole synthetic dataset.
+
+| Request | Result |
+| --- | --- |
+| `GET` for `M-204` with reader access | `200` with `ME-003`, `ME-002`, and `ME-001` |
+| `GET` for a known machine with no events | `200` with an empty event list |
+| `GET` for a malformed equipment ID with reader access | `400` |
+| `GET` for `M-999` with reader access | `404` with a machine lookup error |
+| `GET` without credentials | `401` |
+| `GET` with valid credentials but without view permission | `403` |
+| `POST`, `PUT`, `PATCH`, or `DELETE` with reader access | `405` |
+
+## Ask a question about a machine
+
+Start Ollama with the local model installed, then use the reader account and Django server from the history setup. Both examples use `POST /api/analysis`.
+
+```powershell
+@{
+  equipment_id = 'M-204'
+  question = 'What did maintenance already check the last three times M-204 overheated?'
+} | ConvertTo-Json -Compress | curl.exe --silent --show-error --user factoryops-reader --header 'Content-Type: application/json' --data-binary '@-' http://127.0.0.1:8765/api/analysis
+
+@{
+  equipment_id = 'M-204'
+  question = 'What was the unloaded motor current during the December 8 incident?'
+} | ConvertTo-Json -Compress | curl.exe --silent --show-error --user factoryops-reader --header 'Content-Type: application/json' --data-binary '@-' http://127.0.0.1:8765/api/analysis
+```
+
+Django authorizes the reader and validates the equipment ID and question, then retrieves the selected machine's three newest events. Ollama returns a structured list of record and field selections. The backend checks the returned equipment ID and validates each selection against the retrieved records and the two allowed fields. It reads the finding text from the database. A valid citation points to real source text, and the reader can judge whether that text answers the question.
+
+Each completed request returns `201` and saves an `AnalysisRun` with the requester, machine, question, outcome, and evidence shown. An `answered` result lists the cited findings. An `insufficient_evidence` result has an empty findings list and a caveat. Empty history returns this result without calling Ollama. Invalid or unavailable model replies return `502`, and a model timeout returns `504`. The API gives the local reader permission to view history and request an analysis. Only run records are written during analysis.
+
+The seed command loads 24 synthetic events across five machines, including recurring overheating, gearbox vibration, pressure drops, and label drift. The analysis window is the three newest events for the selected machine. The history endpoint returns the full timeline.
 
 ## Run the Phase 0 prototype
 
